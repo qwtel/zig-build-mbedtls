@@ -74,3 +74,8 @@ compile_commands.json
 
 # VScode folder to store local debug files and configurations
 .vscode
+.cursor
+
+# Zig
+.zig-cache
+zig-out

@@ -1,6 +1,7 @@
 .{
     .name = .mbedtls,
     .version = "0.0.0",
+    .fingerprint = 0x841b00c2102b210c,
     .paths = .{""},
     .minimum_zig_version = "0.15.1",
 }

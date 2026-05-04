@@ -1,7 +1,7 @@
 const std = @import("std");
 
 fn classify(path: []const u8) enum { crypto, x509, tls, skip } {
-    const base = std.fs.path.basename(path);
+    const base = std.Io.Dir.path.basename(path);
 
     if (!std.mem.endsWith(u8, base, ".c")) return .skip;
     if (std.mem.startsWith(u8, base, "ssl_") or
@@ -34,17 +34,17 @@ fn addMbedtlsLib(
         .root_module = b.createModule(.{
             .target = target,
             .optimize = optimize,
+            .link_libc = true,
         }),
     });
 
-    lib.addIncludePath(b.path("include"));
-    lib.addIncludePath(b.path("3rdparty/everest/include"));
-    lib.addIncludePath(b.path("."));
-    lib.addCSourceFiles(.{
+    lib.root_module.addIncludePath(b.path("include"));
+    lib.root_module.addIncludePath(b.path("3rdparty/everest/include"));
+    lib.root_module.addIncludePath(b.path("."));
+    lib.root_module.addCSourceFiles(.{
         .files = files,
         .flags = &.{ "-std=c11" },
     });
-    lib.linkLibC();
     b.installArtifact(lib);
     return lib;
 }
@@ -57,11 +57,12 @@ pub fn build(b: *std.Build) !void {
     var x509_files = std.array_list.Managed([]const u8).init(b.allocator);
     var tls_files = std.array_list.Managed([]const u8).init(b.allocator);
 
-    var lib_dir = try std.fs.openDirAbsolute(b.path("library").getPath(b), .{ .iterate = true });
-    defer lib_dir.close();
+    const io = b.graph.io;
+    var lib_dir = try std.Io.Dir.openDirAbsolute(io, b.path("library").getPath(b), .{ .iterate = true });
+    defer lib_dir.close(io);
 
     var it = lib_dir.iterate();
-    while (try it.next()) |entry| {
+    while (try it.next(io)) |entry| {
         if (entry.kind != .file) continue;
         const rel = try std.fmt.allocPrint(b.allocator, "library/{s}", .{entry.name});
 
@@ -77,10 +78,10 @@ pub fn build(b: *std.Build) !void {
     const mbedx509 = addMbedtlsLib(b, "mbedx509", target, optimize, x509_files.items);
     const mbedtls = addMbedtlsLib(b, "mbedtls", target, optimize, tls_files.items);
 
-    mbedx509.linkLibrary(mbedcrypto);
-    mbedtls.linkLibrary(mbedx509);
-    mbedtls.linkLibrary(mbedcrypto);
-    mbedx509.linkLibrary(mbedcrypto);
+    mbedx509.root_module.linkLibrary(mbedcrypto);
+    mbedtls.root_module.linkLibrary(mbedx509);
+    mbedtls.root_module.linkLibrary(mbedcrypto);
+    mbedx509.root_module.linkLibrary(mbedcrypto);
 
     mbedcrypto.installHeadersDirectory(b.path("include"), "", .{});
 }
